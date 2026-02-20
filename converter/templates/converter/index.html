@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YOINK — YouTube Converter</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Bebas+Neue&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0a0a0a; --surface: #111111; --border: #222222;
+      --accent: #e8ff4a; --accent2: #ff4a6e; --accent3: #4af0ff;
+      --text: #f0f0f0; --muted: #666666;
+    }
+    html { scroll-behavior: smooth; }
+    body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; min-height: 100vh; overflow-x: hidden; }
+    body::before {
+      content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 9999; opacity: 0.35;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    }
+
+    /* ── HEADER ── */
+    header { border-bottom: 1px solid var(--border); padding: 1.4rem 2rem; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; background: rgba(10,10,10,0.95); backdrop-filter: blur(12px); z-index: 100; }
+    .logo { font-family: 'Bebas Neue', sans-serif; font-size: 2rem; letter-spacing: 0.08em; }
+    .logo span { color: var(--accent); }
+    .header-tag { font-family: 'Space Mono', monospace; font-size: 0.68rem; color: var(--muted); letter-spacing: 0.15em; text-transform: uppercase; }
+
+    /* ── HERO ── */
+    .hero { padding: 5rem 2rem 3rem; max-width: 800px; margin: 0 auto; text-align: center; }
+    .hero-eyebrow { font-family: 'Space Mono', monospace; font-size: 0.68rem; letter-spacing: 0.3em; color: var(--accent); text-transform: uppercase; margin-bottom: 1.2rem; opacity: 0; animation: fadeUp 0.5s ease forwards 0.1s; }
+    h1 { font-family: 'Bebas Neue', sans-serif; font-size: clamp(3.5rem, 10vw, 7.5rem); line-height: 0.9; letter-spacing: 0.02em; margin-bottom: 1.2rem; opacity: 0; animation: fadeUp 0.5s ease forwards 0.2s; }
+    h1 em { font-style: normal; color: var(--accent); display: block; }
+    .hero-sub { color: var(--muted); font-size: 0.95rem; font-weight: 300; margin-bottom: 2.5rem; opacity: 0; animation: fadeUp 0.5s ease forwards 0.3s; }
+
+    /* ── INPUT ── */
+    .input-wrap { display: flex; border: 1px solid var(--border); background: var(--surface); transition: border-color 0.2s; opacity: 0; animation: fadeUp 0.5s ease forwards 0.4s; }
+    .input-wrap:focus-within { border-color: var(--accent); }
+    #url-input { flex: 1; background: transparent; border: none; outline: none; padding: 1.1rem 1.4rem; font-family: 'Space Mono', monospace; font-size: 0.82rem; color: var(--text); min-width: 0; }
+    #url-input::placeholder { color: var(--muted); }
+    #fetch-btn { background: var(--accent); color: #000; border: none; padding: 0 2rem; font-family: 'Bebas Neue', sans-serif; font-size: 1.1rem; letter-spacing: 0.1em; cursor: pointer; transition: background 0.15s; white-space: nowrap; }
+    #fetch-btn:hover { background: #f5ff7a; }
+    #fetch-btn:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
+
+    /* ── LOADER / ERROR ── */
+    .loader { display: none; align-items: center; justify-content: center; gap: 0.5rem; margin-top: 1.2rem; font-family: 'Space Mono', monospace; font-size: 0.72rem; color: var(--muted); letter-spacing: 0.1em; }
+    .loader.active { display: flex; }
+    .dots span { display: inline-block; width: 5px; height: 5px; background: var(--accent); border-radius: 50%; animation: pulse 1.2s ease-in-out infinite; }
+    .dots span:nth-child(2) { animation-delay: 0.2s; }
+    .dots span:nth-child(3) { animation-delay: 0.4s; }
+    .error-box { display: none; margin-top: 0.8rem; padding: 0.7rem 1rem; border: 1px solid var(--accent2); color: var(--accent2); font-family: 'Space Mono', monospace; font-size: 0.72rem; text-align: left; }
+    .error-box.active { display: block; }
+
+    /* ── RESULT SECTION ── */
+    .result { display: none; max-width: 800px; margin: 2.5rem auto; padding: 0 2rem; opacity: 0; transform: translateY(16px); transition: opacity 0.35s, transform 0.35s; }
+    .result.active { display: block; }
+    .result.visible { opacity: 1; transform: translateY(0); }
+
+    /* ── VIDEO CARD ── */
+    .video-card { display: grid; grid-template-columns: 190px 1fr; border: 1px solid var(--border); overflow: hidden; }
+    @media (max-width: 560px) { .video-card { grid-template-columns: 1fr; } }
+    .thumb-wrap { position: relative; background: #1a1a1a; overflow: hidden; }
+    .thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; filter: grayscale(15%); transition: filter 0.3s; }
+    .thumb-wrap:hover img { filter: grayscale(0); }
+    .dur-badge { position: absolute; bottom: 0.4rem; right: 0.4rem; background: rgba(0,0,0,0.85); color: var(--accent); font-family: 'Space Mono', monospace; font-size: 0.68rem; padding: 0.18rem 0.45rem; }
+    .video-info { padding: 1.4rem; background: var(--surface); display: flex; flex-direction: column; justify-content: space-between; gap: 0.9rem; }
+    .video-title { font-size: 0.95rem; font-weight: 500; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .video-meta { font-family: 'Space Mono', monospace; font-size: 0.65rem; color: var(--muted); letter-spacing: 0.05em; }
+
+    /* ── FORMAT TABS ── */
+    .format-tabs { display: flex; border: 1px solid var(--border); width: fit-content; }
+    .tab-btn { background: transparent; border: none; color: var(--muted); font-family: 'Bebas Neue', sans-serif; font-size: 1rem; letter-spacing: 0.12em; padding: 0.45rem 1.4rem; cursor: pointer; transition: background 0.15s, color 0.15s; border-right: 1px solid var(--border); }
+    .tab-btn:last-child { border-right: none; }
+    .tab-btn.active { background: var(--accent); color: #000; }
+
+    /* ── QUALITY PILLS ── */
+    .quality-label { font-family: 'Space Mono', monospace; font-size: 0.63rem; color: var(--muted); letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 0.45rem; }
+    .quality-grid { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 1rem; }
+    .quality-pill { background: transparent; border: 1px solid var(--border); color: var(--text); font-family: 'Space Mono', monospace; font-size: 0.68rem; padding: 0.3rem 0.75rem; cursor: pointer; transition: all 0.15s; letter-spacing: 0.04em; }
+    .quality-pill:hover { border-color: var(--accent); color: var(--accent); }
+    .quality-pill.selected { background: var(--accent); color: #000; border-color: var(--accent); }
+
+    /* ── DOWNLOAD BUTTON ROW ── */
+    .dl-row { display: flex; gap: 0; }
+    #download-btn { flex: 1; background: var(--text); color: #000; border: none; padding: 0.8rem 1.2rem; font-family: 'Bebas Neue', sans-serif; font-size: 1.05rem; letter-spacing: 0.15em; cursor: pointer; transition: background 0.15s; display: flex; align-items: center; justify-content: center; gap: 0.5rem; }
+    #download-btn:hover:not(:disabled) { background: var(--accent); }
+    #download-btn:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
+
+    /* Pause / Stop buttons */
+    .ctrl-btn { display: none; border: none; padding: 0.8rem 1rem; font-family: 'Bebas Neue', sans-serif; font-size: 0.95rem; letter-spacing: 0.1em; cursor: pointer; transition: background 0.15s, opacity 0.15s; border-left: 1px solid rgba(0,0,0,0.3); }
+    .ctrl-btn.visible { display: block; }
+    #pause-btn { background: var(--accent3); color: #000; }
+    #pause-btn:hover { background: #8af8ff; }
+    #pause-btn.paused { background: var(--accent); }
+    #stop-btn  { background: var(--accent2); color: #fff; }
+    #stop-btn:hover  { background: #ff7090; }
+
+    /* ── IDM PANEL ── */
+    .idm-panel { display: none; flex-direction: column; gap: 0.5rem; margin-top: 0.7rem; padding: 0.8rem 1rem; border: 1px solid var(--border); background: #0d0d0d; }
+    .idm-panel.active { display: flex; }
+    .idm-top { display: flex; align-items: center; justify-content: space-between; }
+    .idm-phase { font-family: 'Space Mono', monospace; font-size: 0.68rem; color: var(--accent); letter-spacing: 0.07em; }
+    .idm-overall { font-family: 'Space Mono', monospace; font-size: 0.63rem; color: var(--muted); }
+    .idm-bar-track { width: 100%; height: 5px; background: var(--border); overflow: hidden; position: relative; }
+    .idm-bar-fill { height: 100%; background: var(--accent); width: 0%; transition: width 0.4s ease; position: relative; }
+    .idm-bar-fill::after { content: ''; position: absolute; top: 0; left: -60%; width: 50%; height: 100%; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent); animation: barShine 1.6s ease-in-out infinite; }
+    .idm-bar-fill.paused { background: var(--accent3); }
+    .idm-bar-fill.paused::after { display: none; }
+    .idm-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; }
+    .idm-stat { display: flex; flex-direction: column; gap: 0.1rem; }
+    .idm-stat-label { font-family: 'Space Mono', monospace; font-size: 0.55rem; color: var(--muted); letter-spacing: 0.12em; text-transform: uppercase; }
+    .idm-stat-value { font-family: 'Space Mono', monospace; font-size: 0.78rem; color: var(--text); font-weight: 700; }
+    .idm-stat-value.hi { color: var(--accent); }
+    .paused-badge { display: none; font-family: 'Space Mono', monospace; font-size: 0.63rem; color: var(--accent3); letter-spacing: 0.12em; text-align: center; padding: 0.25rem 0; border: 1px solid var(--accent3); }
+    .paused-badge.visible { display: block; }
+
+    /* ── PLAYLIST CARD ── */
+    .playlist-card { border: 1px solid var(--border); overflow: hidden; }
+    .playlist-header { background: var(--surface); padding: 1.2rem 1.4rem; display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--border); }
+    .playlist-title { font-family: 'Bebas Neue', sans-serif; font-size: 1.4rem; letter-spacing: 0.05em; }
+    .playlist-meta { font-family: 'Space Mono', monospace; font-size: 0.65rem; color: var(--muted); margin-top: 0.3rem; }
+    .playlist-badge { font-family: 'Bebas Neue', sans-serif; font-size: 1.8rem; color: var(--accent); white-space: nowrap; }
+
+    .playlist-controls { padding: 1rem 1.4rem; background: var(--surface); display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+    .playlist-fmt-tabs { display: flex; border: 1px solid var(--border); }
+    .pl-tab { background: transparent; border: none; color: var(--muted); font-family: 'Bebas Neue', sans-serif; font-size: 0.95rem; letter-spacing: 0.1em; padding: 0.4rem 1.2rem; cursor: pointer; transition: background 0.15s; border-right: 1px solid var(--border); }
+    .pl-tab:last-child { border-right: none; }
+    .pl-tab.active { background: var(--accent); color: #000; }
+    .pl-quality-wrap { display: flex; align-items: center; gap: 0.5rem; flex: 1; }
+    .pl-quality-label { font-family: 'Space Mono', monospace; font-size: 0.63rem; color: var(--muted); white-space: nowrap; }
+    #pl-quality-select { background: var(--bg); color: var(--text); border: 1px solid var(--border); font-family: 'Space Mono', monospace; font-size: 0.72rem; padding: 0.35rem 0.7rem; outline: none; cursor: pointer; }
+    #pl-quality-select:focus { border-color: var(--accent); }
+
+    .video-list { max-height: 260px; overflow-y: auto; }
+    .video-list::-webkit-scrollbar { width: 4px; }
+    .video-list::-webkit-scrollbar-track { background: var(--bg); }
+    .video-list::-webkit-scrollbar-thumb { background: var(--border); }
+    .pl-video-row { display: flex; align-items: center; gap: 0.8rem; padding: 0.65rem 1.4rem; border-bottom: 1px solid var(--border); transition: background 0.15s; }
+    .pl-video-row:last-child { border-bottom: none; }
+    .pl-video-row.active { background: rgba(232,255,74,0.05); }
+    .pl-video-row.done { opacity: 0.45; }
+    .pl-num { font-family: 'Space Mono', monospace; font-size: 0.65rem; color: var(--muted); min-width: 24px; }
+    .pl-thumb { width: 56px; height: 36px; object-fit: cover; flex-shrink: 0; background: #1a1a1a; filter: grayscale(30%); }
+    .pl-title { font-size: 0.82rem; line-height: 1.3; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .pl-dur { font-family: 'Space Mono', monospace; font-size: 0.63rem; color: var(--muted); white-space: nowrap; }
+    .pl-status { font-family: 'Space Mono', monospace; font-size: 0.63rem; width: 50px; text-align: right; white-space: nowrap; }
+    .pl-status.done { color: var(--accent); }
+    .pl-status.active { color: var(--accent3); }
+    .pl-status.error { color: var(--accent2); }
+
+    .playlist-dl-row { padding: 1rem 1.4rem; background: var(--surface); }
+    #pl-download-btn { width: 100%; background: var(--text); color: #000; border: none; padding: 0.8rem; font-family: 'Bebas Neue', sans-serif; font-size: 1.1rem; letter-spacing: 0.15em; cursor: pointer; transition: background 0.15s; }
+    #pl-download-btn:hover:not(:disabled) { background: var(--accent); }
+    #pl-download-btn:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
+    .pl-ctrl-row { display: flex; gap: 0; margin-top: 0.5rem; }
+    .pl-ctrl-row .ctrl-btn { flex: 1; }
+
+    /* ── HOW IT WORKS ── */
+    .how { max-width: 800px; margin: 4rem auto; padding: 0 2rem; }
+    .section-label { font-family: 'Space Mono', monospace; font-size: 0.65rem; letter-spacing: 0.3em; color: var(--accent); text-transform: uppercase; margin-bottom: 1.2rem; }
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--border); border: 1px solid var(--border); }
+    @media (max-width: 560px) { .steps { grid-template-columns: 1fr; } }
+    .step { background: var(--surface); padding: 1.4rem; }
+    .step-num { font-family: 'Bebas Neue', sans-serif; font-size: 2.8rem; color: var(--border); line-height: 1; margin-bottom: 0.6rem; }
+    .step-title { font-weight: 500; font-size: 0.88rem; margin-bottom: 0.35rem; }
+    .step-desc { font-size: 0.78rem; color: var(--muted); line-height: 1.5; }
+
+    footer { border-top: 1px solid var(--border); padding: 2rem; text-align: center; margin-top: 5rem; }
+    footer p { font-family: 'Space Mono', monospace; font-size: 0.65rem; color: var(--muted); letter-spacing: 0.08em; }
+
+    /* ── ANIMATIONS ── */
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes pulse { 0%, 100% { opacity: 0.2; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.2); } }
+    @keyframes barShine { 0% { left: -60%; } 100% { left: 120%; } }
+    @keyframes phaseFade { from { opacity: 0; transform: translateX(5px); } to { opacity: 1; transform: translateX(0); } }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Future<span>Space</span></div>
+  <div class="header-tag">YouTube → MP3 / MP4 · Playlist Support</div>
+</header>
+
+<main>
+  <section class="hero">
+    <p class="hero-eyebrow">Free · Fast · Playlist Ready</p>
+    <h1>GRAB<em>ANYTHING.</em></h1>
+    <p class="hero-sub">Paste a YouTube URL or playlist link. Pick format. Download.</p>
+
+    <div class="input-wrap">
+      <input id="url-input" type="text" placeholder="https://youtube.com/watch?v=... or /playlist?list=..." autocomplete="off" spellcheck="false" />
+      <button id="fetch-btn">FETCH</button>
+    </div>
+    <div class="loader" id="loader"><div class="dots"><span></span><span></span><span></span></div><span>FETCHING INFO</span></div>
+    <div class="error-box" id="error-box"></div>
+  </section>
+
+  <!-- ── SINGLE VIDEO RESULT ── -->
+  <section class="result" id="result-single">
+    <div class="video-card">
+      <div class="thumb-wrap">
+        <img id="thumbnail" src="" alt="Thumbnail" />
+        <div class="dur-badge" id="duration"></div>
+      </div>
+      <div class="video-info">
+        <div>
+          <div class="video-title" id="video-title"></div>
+          <div class="video-meta" id="video-meta"></div>
+        </div>
+        <div class="format-tabs">
+          <button class="tab-btn active" data-fmt="mp3">MP3</button>
+          <button class="tab-btn" data-fmt="mp4">MP4</button>
+        </div>
+        <div class="quality-label">SELECT QUALITY</div>
+        <div class="quality-grid" id="quality-grid"></div>
+
+        <!-- Download + controls row -->
+        <div class="dl-row">
+          <button id="download-btn"><span>↓</span><span id="dl-btn-text">DOWNLOAD MP3</span></button>
+          <button class="ctrl-btn" id="pause-btn" title="Pause / Resume">⏸ PAUSE</button>
+          <button class="ctrl-btn" id="stop-btn"  title="Stop download">✕ STOP</button>
+        </div>
+
+        <!-- IDM stats panel -->
+        <div class="idm-panel" id="idm-panel">
+          <div class="idm-top">
+            <div class="idm-phase" id="idm-phase">Connecting...</div>
+            <div class="idm-overall" id="idm-overall"></div>
+          </div>
+          <div class="idm-bar-track"><div class="idm-bar-fill" id="idm-bar"></div></div>
+          <div class="paused-badge" id="paused-badge">⏸ PAUSED — CLICK RESUME TO CONTINUE</div>
+          <div class="idm-stats">
+            <div class="idm-stat"><span class="idm-stat-label">Progress</span><span class="idm-stat-value" id="idm-percent">0%</span></div>
+            <div class="idm-stat"><span class="idm-stat-label">Speed</span><span class="idm-stat-value hi" id="idm-speed">—</span></div>
+            <div class="idm-stat"><span class="idm-stat-label">ETA</span><span class="idm-stat-value" id="idm-eta">—</span></div>
+            <div class="idm-stat"><span class="idm-stat-label">Downloaded</span><span class="idm-stat-value" id="idm-size">—</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── PLAYLIST RESULT ── -->
+  <section class="result" id="result-playlist">
+    <div class="playlist-card">
+      <div class="playlist-header">
+        <div>
+          <div class="playlist-title" id="pl-title">Playlist</div>
+          <div class="playlist-meta" id="pl-meta"></div>
+        </div>
+        <div class="playlist-badge" id="pl-count">0 VIDEOS</div>
+      </div>
+
+      <div class="playlist-controls">
+        <div class="playlist-fmt-tabs">
+          <button class="pl-tab active" data-fmt="mp3">MP3</button>
+          <button class="pl-tab" data-fmt="mp4">MP4</button>
+        </div>
+        <div class="pl-quality-wrap">
+          <span class="pl-quality-label">QUALITY:</span>
+          <select id="pl-quality-select"></select>
+        </div>
+      </div>
+
+      <div class="video-list" id="pl-video-list"></div>
+
+      <div class="playlist-dl-row">
+        <button id="pl-download-btn">↓ DOWNLOAD ALL AS ZIP</button>
+        <div class="pl-ctrl-row">
+          <button class="ctrl-btn" id="pl-pause-btn" title="Pause">⏸ PAUSE</button>
+          <button class="ctrl-btn" id="pl-stop-btn"  title="Stop">✕ STOP</button>
+        </div>
+
+        <!-- Shared IDM panel for playlist -->
+        <div class="idm-panel" id="pl-idm-panel" style="margin-top:0.7rem">
+          <div class="idm-top">
+            <div class="idm-phase" id="pl-idm-phase">Starting...</div>
+            <div class="idm-overall" id="pl-idm-overall"></div>
+          </div>
+          <div class="idm-bar-track"><div class="idm-bar-fill" id="pl-idm-bar"></div></div>
+          <div class="paused-badge" id="pl-paused-badge">⏸ PAUSED — CLICK RESUME TO CONTINUE</div>
+          <div class="idm-stats">
+            <div class="idm-stat"><span class="idm-stat-label">Overall</span><span class="idm-stat-value" id="pl-idm-percent">0%</span></div>
+            <div class="idm-stat"><span class="idm-stat-label">Speed</span><span class="idm-stat-value hi" id="pl-idm-speed">—</span></div>
+            <div class="idm-stat"><span class="idm-stat-label">ETA</span><span class="idm-stat-value" id="pl-idm-eta">—</span></div>
+            <div class="idm-stat"><span class="idm-stat-label">Downloaded</span><span class="idm-stat-value" id="pl-idm-size">—</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── HOW IT WORKS ── -->
+  <section class="how">
+    <div class="section-label">// How It Works</div>
+    <div class="steps">
+      <div class="step"><div class="step-num">01</div><div class="step-title">Paste URL</div><div class="step-desc">Drop any YouTube link or playlist. We detect type automatically and fetch all info.</div></div>
+      <div class="step"><div class="step-num">02</div><div class="step-title">Choose Format</div><div class="step-desc">Select MP3 or MP4 and your preferred quality. Playlists download as a ZIP.</div></div>
+      <div class="step"><div class="step-num">03</div><div class="step-title">Download</div><div class="step-desc">Pause or stop anytime. Real-time speed, ETA and progress shown during download.</div></div>
+    </div>
+  </section>
+</main>
+
+<footer><p>FS Downloader — FOR PERSONAL USE ONLY · RESPECT COPYRIGHT LAWS</p></footer>
+
+<script>
+// ════════════════════════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════════════════════════
+const S = {
+  url: '', type: 'video',      // 'video' | 'playlist'
+  format: 'mp3', quality: null,
+  videoQualities: [], audioQualities: [],
+  plFormat: 'mp3', plQuality: 'bestaudio',
+  plVideos: [],
+  taskId: null, activeSSE: null,
+  isPaused: false,
+};
+
+// ════════════════════════════════════════════════════════════════
+//  ELEMENTS
+// ════════════════════════════════════════════════════════════════
+const $  = id => document.getElementById(id);
+const urlInput     = $('url-input');
+const fetchBtn     = $('fetch-btn');
+const loader       = $('loader');
+const errorBox     = $('error-box');
+const resultSingle = $('result-single');
+const resultPl     = $('result-playlist');
+
+// Single video
+const thumbnail    = $('thumbnail');
+const duration     = $('duration');
+const videoTitle   = $('video-title');
+const videoMeta    = $('video-meta');
+const qualityGrid  = $('quality-grid');
+const downloadBtn  = $('download-btn');
+const dlBtnText    = $('dl-btn-text');
+const pauseBtn     = $('pause-btn');
+const stopBtn      = $('stop-btn');
+const idmPanel     = $('idm-panel');
+const idmPhase     = $('idm-phase');
+const idmBar       = $('idm-bar');
+const idmPercent   = $('idm-percent');
+const idmSpeed     = $('idm-speed');
+const idmEta       = $('idm-eta');
+const idmSize      = $('idm-size');
+const idmOverall   = $('idm-overall');
+const pausedBadge  = $('paused-badge');
+
+// Playlist
+const plTitle      = $('pl-title');
+const plMeta       = $('pl-meta');
+const plCount      = $('pl-count');
+const plVideoList  = $('pl-video-list');
+const plDownBtn    = $('pl-download-btn');
+const plPauseBtn   = $('pl-pause-btn');
+const plStopBtn    = $('pl-stop-btn');
+const plIdmPanel   = $('pl-idm-panel');
+const plIdmPhase   = $('pl-idm-phase');
+const plIdmBar     = $('pl-idm-bar');
+const plIdmPercent = $('pl-idm-percent');
+const plIdmSpeed   = $('pl-idm-speed');
+const plIdmEta     = $('pl-idm-eta');
+const plIdmSize    = $('pl-idm-size');
+const plIdmOverall = $('pl-idm-overall');
+const plPausedBadge= $('pl-paused-badge');
+const plQualSel    = $('pl-quality-select');
+
+// ════════════════════════════════════════════════════════════════
+//  FORMATTERS
+// ════════════════════════════════════════════════════════════════
+function fmtBytes(b) {
+  if (!b || b < 0) return '—';
+  if (b >= 1073741824) return (b/1073741824).toFixed(2)+' GB';
+  if (b >= 1048576)    return (b/1048576).toFixed(1)+' MB';
+  if (b >= 1024)       return (b/1024).toFixed(0)+' KB';
+  return b+' B';
+}
+function fmtSpeed(bps) {
+  if (!bps) return '—';
+  if (bps >= 1048576) return (bps/1048576).toFixed(1)+' MB/s';
+  if (bps >= 1024)    return (bps/1024).toFixed(0)+' KB/s';
+  return bps+' B/s';
+}
+function fmtEta(s) {
+  if (s === null || s === undefined || s < 0) return '—';
+  if (s === 0) return 'Done';
+  const m = Math.floor(s/60), sc = s%60;
+  return m > 0 ? `${m}m ${sc}s` : `${sc}s`;
+}
+function fmtViews(n) {
+  if (!n) return '';
+  if (n >= 1e9) return (n/1e9).toFixed(1)+'B views';
+  if (n >= 1e6) return (n/1e6).toFixed(1)+'M views';
+  if (n >= 1e3) return (n/1e3).toFixed(1)+'K views';
+  return n+' views';
+}
+function mkId() {
+  return (typeof crypto !== 'undefined' && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2)+Date.now().toString(36);
+}
+
+// ════════════════════════════════════════════════════════════════
+//  UI HELPERS
+// ════════════════════════════════════════════════════════════════
+function showError(msg) { errorBox.textContent = '⚠ '+msg; errorBox.classList.add('active'); }
+function clearError()   { errorBox.textContent=''; errorBox.classList.remove('active'); }
+function setLoading(on) { loader.classList.toggle('active', on); fetchBtn.disabled = on; fetchBtn.textContent = on ? '...' : 'FETCH'; }
+
+function showSection(sec) {
+  [resultSingle, resultPl].forEach(s => { s.classList.remove('active','visible'); });
+  sec.classList.add('active');
+  setTimeout(() => sec.classList.add('visible'), 10);
+  sec.scrollIntoView({ behavior:'smooth', block:'nearest' });
+}
+
+// Update IDM panel (shared logic, takes element refs)
+function updateIDM(els, data) {
+  const { phase: phaseEl, bar, percent: pctEl, speed: spEl, eta: etaEl, size: szEl, overall: ovEl, pausedBadge: pb } = els;
+  if (data.phase) {
+    phaseEl.style.animation = 'none';
+    void phaseEl.offsetWidth;
+    phaseEl.textContent = data.phase;
+    phaseEl.style.animation = 'phaseFade 0.3s ease';
+  }
+  if (data.percent !== undefined) {
+    bar.style.width = data.percent + '%';
+    pctEl.textContent = data.percent.toFixed(0) + '%';
+  }
+  spEl.textContent  = fmtSpeed(data.speed);
+  etaEl.textContent = fmtEta(data.eta);
+  if (data.downloaded !== undefined) {
+    szEl.textContent = fmtBytes(data.downloaded) + (data.total ? ' / '+fmtBytes(data.total) : '');
+  }
+  if (data.current_video && data.total_videos && ovEl) {
+    ovEl.textContent = `VIDEO ${data.current_video} OF ${data.total_videos}`;
+  }
+  const paused = data.status === 'paused';
+  bar.classList.toggle('paused', paused);
+  if (pb) pb.classList.toggle('visible', paused);
+}
+
+const singleIDMEls = {
+  phase: idmPhase, bar: idmBar, percent: idmPercent,
+  speed: idmSpeed, eta: idmEta, size: idmSize, overall: idmOverall, pausedBadge,
+};
+const plIDMEls = {
+  phase: plIdmPhase, bar: plIdmBar, percent: plIdmPercent,
+  speed: plIdmSpeed, eta: plIdmEta, size: plIdmSize, overall: plIdmOverall, pausedBadge: plPausedBadge,
+};
+
+// Show / hide control buttons
+function showControls(btnPanel, pauseB, stopB) {
+  pauseB.classList.add('visible'); stopB.classList.add('visible');
+}
+function hideControls(pauseB, stopB) {
+  pauseB.classList.remove('visible'); stopB.classList.remove('visible');
+  pauseB.classList.remove('paused'); pauseB.textContent = '⏸ PAUSE';
+}
+
+// ════════════════════════════════════════════════════════════════
+//  SSE
+// ════════════════════════════════════════════════════════════════
+function listenProgress(taskId, idmEls, idmPanelEl, onDone, onError) {
+  if (S.activeSSE) { S.activeSSE.close(); S.activeSSE = null; }
+
+  idmPanelEl.classList.add('active');
+  const es = new EventSource(`/api/progress/${taskId}/`);
+  S.activeSSE = es;
+
+  es.onmessage = e => {
+    const data = JSON.parse(e.data);
+    updateIDM(idmEls, data);
+
+    // Update per-video rows in playlist
+    if (data.playlist_mode && data.current_video) {
+      const rows = plVideoList.querySelectorAll('.pl-video-row');
+      rows.forEach((r, i) => {
+        r.classList.remove('active');
+        if (i < data.current_video - 1) r.classList.add('done');
+      });
+      if (rows[data.current_video - 1]) rows[data.current_video - 1].classList.add('active');
+    }
+
+    if (data.status === 'finished') { es.close(); S.activeSSE = null; onDone && onDone(); }
+    if (data.status === 'error')    { es.close(); S.activeSSE = null; onError && onError(data.phase || 'Unknown error'); }
+    if (data.status === 'cancelled'){ es.close(); S.activeSSE = null; onError && onError('Download cancelled'); }
+  };
+
+  es.onerror = () => { es.close(); S.activeSSE = null; };
+}
+
+// ════════════════════════════════════════════════════════════════
+//  TASK CONTROL (pause / stop)
+// ════════════════════════════════════════════════════════════════
+async function sendControl(taskId, action) {
+  try {
+    await fetch(`/api/control/${taskId}/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action }),
+    });
+  } catch(e) { console.warn('Control request failed', e); }
+}
+
+function wirePauseStop(pauseB, stopB, dlBtn, idmPanelEl, finishLabel) {
+  pauseB.onclick = async () => {
+    if (!S.taskId) return;
+    if (S.isPaused) {
+      S.isPaused = false;
+      pauseB.textContent = '⏸ PAUSE'; pauseB.classList.remove('paused');
+      await sendControl(S.taskId, 'resume');
+    } else {
+      S.isPaused = true;
+      pauseB.textContent = '▶ RESUME'; pauseB.classList.add('paused');
+      await sendControl(S.taskId, 'pause');
+    }
+  };
+  stopB.onclick = async () => {
+    if (!S.taskId) return;
+    if (!confirm('Stop the download?')) return;
+    await sendControl(S.taskId, 'cancel');
+    if (S.activeSSE) { S.activeSSE.close(); S.activeSSE = null; }
+    idmPanelEl.classList.remove('active');
+    hideControls(pauseB, stopB);
+    dlBtn.disabled = false;
+    dlBtn.querySelector ? (dlBtn.querySelector('span:last-child') || dlBtn).textContent = finishLabel
+                        : dlBtn.textContent = finishLabel;
+    S.taskId = null; S.isPaused = false;
+  };
+}
+
+// ════════════════════════════════════════════════════════════════
+//  FETCH INFO
+// ════════════════════════════════════════════════════════════════
+async function fetchInfo() {
+  const url = urlInput.value.trim();
+  if (!url) { showError('Please enter a YouTube URL'); return; }
+  S.url = url;
+  clearError();
+  setLoading(true);
+  resultSingle.classList.remove('active','visible');
+  resultPl.classList.remove('active','visible');
+
+  try {
+    const res  = await fetch('/api/info/', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url}) });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || 'Failed');
+
+    if (data.type === 'playlist') {
+      renderPlaylist(data);
+    } else {
+      renderSingle(data);
+    }
+  } catch(e) {
+    showError(e.message);
+  } finally {
+    setLoading(false);
+  }
+}
+
+// ════════════════════════════════════════════════════════════════
+//  RENDER SINGLE VIDEO
+// ════════════════════════════════════════════════════════════════
+function renderSingle(data) {
+  S.type = 'video';
+  S.videoQualities = data.video_qualities || [];
+  S.audioQualities = data.audio_qualities || [];
+  S.format = 'mp3';
+
+  thumbnail.src        = data.thumbnail;
+  duration.textContent = data.duration;
+  videoTitle.textContent = data.title;
+  videoMeta.textContent  = `${data.uploader}  ·  ${fmtViews(data.view_count)}`;
+
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.fmt === 'mp3'));
+  renderQualities();
+  hideControls(pauseBtn, stopBtn);
+  idmPanel.classList.remove('active');
+  downloadBtn.disabled = false;
+  dlBtnText.textContent = 'DOWNLOAD MP3';
+
+  showSection(resultSingle);
+}
+
+function renderQualities() {
+  qualityGrid.innerHTML = '';
+  const items = S.format === 'mp3' ? S.audioQualities : S.videoQualities;
+  items.forEach((q, i) => {
+    const pill = document.createElement('button');
+    pill.className = 'quality-pill' + (i === 0 ? ' selected' : '');
+    pill.textContent = q.label;
+    pill.onclick = () => {
+      qualityGrid.querySelectorAll('.quality-pill').forEach(p => p.classList.remove('selected'));
+      pill.classList.add('selected');
+      S.quality = S.format === 'mp3' ? q.format_id : q.label;
+    };
+    qualityGrid.appendChild(pill);
+  });
+  S.quality = items[0] ? (S.format === 'mp3' ? items[0].format_id : items[0].label) : 'bestaudio';
+  dlBtnText.textContent = `DOWNLOAD ${S.format.toUpperCase()}`;
+}
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    S.format = btn.dataset.fmt;
+    renderQualities();
+  };
+});
+
+// ── Single download ──────────────────────────────────────────────
+wirePauseStop(pauseBtn, stopBtn, downloadBtn, idmPanel, `DOWNLOAD ${S.format.toUpperCase()}`);
+
+downloadBtn.onclick = async () => {
+  if (!S.url) return;
+  S.taskId   = mkId();
+  S.isPaused = false;
+
+  downloadBtn.disabled = true;
+  dlBtnText.textContent = 'WORKING...';
+  clearError();
+  updateIDM(singleIDMEls, { phase:'Connecting...', percent:0, speed:null, eta:null, downloaded:0, total:null });
+  showControls(downloadBtn, pauseBtn, stopBtn);
+
+  listenProgress(S.taskId, singleIDMEls, idmPanel,
+    () => {
+      dlBtnText.textContent = '✓ DONE!';
+      hideControls(pauseBtn, stopBtn);
+      setTimeout(() => { dlBtnText.textContent = `DOWNLOAD ${S.format.toUpperCase()}`; downloadBtn.disabled = false; idmPanel.classList.remove('active'); }, 2500);
+    },
+    msg => {
+      showError(msg);
+      dlBtnText.textContent = `DOWNLOAD ${S.format.toUpperCase()}`;
+      downloadBtn.disabled = false;
+      hideControls(pauseBtn, stopBtn);
+      idmPanel.classList.remove('active');
+    }
+  );
+
+  try {
+    const res = await fetch('/api/download/', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ url:S.url, format:S.format, quality:S.quality||'bestaudio', task_id:S.taskId }),
+    });
+    if (!res.ok) { const d = await res.json(); throw new Error(d.error||'Download failed'); }
+    updateIDM(singleIDMEls, { phase:'Saving file...', percent:100 });
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (videoTitle.textContent.replace(/[^a-z0-9 ]/gi,'').trim()||'download') + '.' + (S.format==='mp3'?'mp3':'mp4');
+    a.click();
+    URL.revokeObjectURL(a.href);
+  } catch(e) {
+    if (S.activeSSE) { S.activeSSE.close(); S.activeSSE = null; }
+    showError(e.message);
+    dlBtnText.textContent = `DOWNLOAD ${S.format.toUpperCase()}`;
+    downloadBtn.disabled = false;
+    hideControls(pauseBtn, stopBtn);
+    idmPanel.classList.remove('active');
+  }
+};
+
+// ════════════════════════════════════════════════════════════════
+//  RENDER PLAYLIST
+// ════════════════════════════════════════════════════════════════
+function renderPlaylist(data) {
+  S.type     = 'playlist';
+  S.plVideos = data.videos || [];
+  S.plFormat = 'mp3';
+
+  plTitle.textContent = data.title;
+  plMeta.textContent  = `${data.uploader}  ·  ${data.count} videos`;
+  plCount.textContent = `${data.count} VIDEOS`;
+
+  // Build video rows
+  plVideoList.innerHTML = '';
+  S.plVideos.forEach((v, i) => {
+    const row = document.createElement('div');
+    row.className = 'pl-video-row';
+    row.dataset.idx = i;
+    row.innerHTML = `
+      <span class="pl-num">${String(i+1).padStart(2,'0')}</span>
+      <img class="pl-thumb" src="${v.thumbnail||''}" alt="" onerror="this.style.display='none'" />
+      <span class="pl-title" title="${v.title}">${v.title}</span>
+      <span class="pl-dur">${v.duration||''}</span>
+      <span class="pl-status" id="pl-status-${i}">—</span>
+    `;
+    plVideoList.appendChild(row);
+  });
+
+  // Populate quality dropdown
+  rebuildPlQuality();
+
+  // Format tabs
+  document.querySelectorAll('.pl-tab').forEach(b => b.classList.toggle('active', b.dataset.fmt==='mp3'));
+
+  hideControls(plPauseBtn, plStopBtn);
+  plIdmPanel.classList.remove('active');
+  plDownBtn.disabled = false;
+  plDownBtn.textContent = '↓ DOWNLOAD ALL AS ZIP';
+
+  showSection(resultPl);
+}
+
+function rebuildPlQuality() {
+  plQualSel.innerHTML = '';
+  const opts = S.plFormat === 'mp3'
+    ? [['bestaudio','Best Quality'],['128k','128 kbps'],['192k','192 kbps'],['320k','320 kbps']]
+    : [['2160p','4K (2160p)'],['1080p','1080p'],['720p','720p'],['480p','480p'],['360p','360p']];
+  opts.forEach(([v, l]) => {
+    const o = document.createElement('option');
+    o.value = v; o.textContent = l;
+    plQualSel.appendChild(o);
+  });
+  S.plQuality = opts[0][0];
+}
+
+document.querySelectorAll('.pl-tab').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.pl-tab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    S.plFormat = btn.dataset.fmt;
+    rebuildPlQuality();
+  };
+});
+
+plQualSel.onchange = () => { S.plQuality = plQualSel.value; };
+
+// ── Playlist download ─────────────────────────────────────────────
+wirePauseStop(plPauseBtn, plStopBtn, plDownBtn, plIdmPanel, '↓ DOWNLOAD ALL AS ZIP');
+
+plDownBtn.onclick = async () => {
+  if (!S.plVideos.length) return;
+  S.taskId   = mkId();
+  S.isPaused = false;
+
+  plDownBtn.disabled = true;
+  plDownBtn.textContent = 'WORKING...';
+  clearError();
+
+  // Reset row statuses
+  S.plVideos.forEach((_, i) => {
+    const s = $(`pl-status-${i}`);
+    if (s) { s.textContent = '—'; s.className = 'pl-status'; }
+    plVideoList.querySelectorAll('.pl-video-row')[i]?.classList.remove('active','done');
+  });
+
+  updateIDM(plIDMEls, { phase:'Starting...', percent:0, speed:null, eta:null, downloaded:0, total:null });
+  showControls(plDownBtn, plPauseBtn, plStopBtn);
+
+  listenProgress(S.taskId, plIDMEls, plIdmPanel,
+    () => {
+      plDownBtn.textContent = '✓ ALL DONE!';
+      hideControls(plPauseBtn, plStopBtn);
+      S.plVideos.forEach((_, i) => {
+        const s = $(`pl-status-${i}`);
+        if (s) { s.textContent = '✓'; s.className = 'pl-status done'; }
+        plVideoList.querySelectorAll('.pl-video-row')[i]?.classList.add('done');
+      });
+      setTimeout(() => { plDownBtn.textContent = '↓ DOWNLOAD ALL AS ZIP'; plDownBtn.disabled = false; plIdmPanel.classList.remove('active'); }, 3000);
+    },
+    msg => {
+      showError(msg);
+      plDownBtn.textContent = '↓ DOWNLOAD ALL AS ZIP';
+      plDownBtn.disabled = false;
+      hideControls(plPauseBtn, plStopBtn);
+      plIdmPanel.classList.remove('active');
+    }
+  );
+
+  try {
+    const res = await fetch('/api/download/playlist/', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        videos:  S.plVideos,
+        format:  S.plFormat,
+        quality: S.plQuality,
+        task_id: S.taskId,
+      }),
+    });
+    if (!res.ok) { const d = await res.json(); throw new Error(d.error||'Playlist download failed'); }
+    updateIDM(plIDMEls, { phase:'Saving ZIP...', percent:100 });
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'playlist.zip';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  } catch(e) {
+    if (S.activeSSE) { S.activeSSE.close(); S.activeSSE = null; }
+    if (e.message !== 'Cancelled') showError(e.message);
+    plDownBtn.textContent = '↓ DOWNLOAD ALL AS ZIP';
+    plDownBtn.disabled = false;
+    hideControls(plPauseBtn, plStopBtn);
+    plIdmPanel.classList.remove('active');
+  }
+};
+
+// ════════════════════════════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════════════════════════════
+urlInput.addEventListener('keydown', e => { if (e.key === 'Enter') fetchInfo(); });
+fetchBtn.addEventListener('click', fetchInfo);
+</script>
+</body>
+</html>
